@@ -51,6 +51,17 @@ class ClaudeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["headers"]["anthropic-version"], "2023-06-01")
         self.assertEqual(kwargs["json"], {"model": "claude-sonnet-4-6", "max_tokens": 1024, "system": "system", "messages": [{"role": "user", "content": "request"}]})
 
+    async def test_haiku_55_disables_thinking_for_generation_and_scoring(self):
+        for model in ("claude-haiku-5-5", "claude-haiku-5-5-20261007"):
+            for max_tokens in (32, 1024):
+                with self.subTest(model=model, max_tokens=max_tokens), patch.object(main.requests, "post", return_value=response()) as post:
+                    result = await main.anthropic_request("system", "request", api_key="key", model=model, max_tokens=max_tokens)
+                self.assertEqual(result, "Ответ")
+                payload = post.call_args.kwargs["json"]
+                self.assertEqual(payload["thinking"], {"type": "disabled"})
+                self.assertEqual(payload["max_tokens"], max_tokens)
+                self.assertNotIn("temperature", payload)
+
     async def test_retry_and_permanent_errors(self):
         for error in (response(429), response(529), requests.Timeout()):
             with self.subTest(error=type(error).__name__), patch.object(main.requests, "post", side_effect=[error, response()]) as post, patch.object(main.asyncio, "sleep", new=AsyncMock()) as sleep:

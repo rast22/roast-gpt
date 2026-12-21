@@ -89,14 +89,18 @@ async def openai_request(system: str, prompt: str, temperature: float = 1, max_t
 
 async def anthropic_request(system, prompt, *, api_key, model, max_tokens=1024):
     """Call the Anthropic Messages API without blocking Telegram's event loop."""
+    payload = {"model": model, "max_tokens": max_tokens, "system": system,
+               "messages": [{"role": "user", "content": prompt}]}
+    if model == "claude-haiku-5-5" or model.startswith("claude-haiku-5-5-"):
+        # Haiku 5.5 otherwise enables adaptive thinking, consuming output tokens.
+        payload["thinking"] = {"type": "disabled"}
     for attempt in range(config.MAX_RETRIES):
         try:
             response = await asyncio.to_thread(
                 requests.post,
                 "https://api.anthropic.com/v1/messages",
                 headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                json={"model": model, "max_tokens": max_tokens, "system": system,
-                      "messages": [{"role": "user", "content": prompt}]},
+                json=payload,
                 timeout=(10, 90),
             )
             if response.status_code == 429 or response.status_code >= 500:

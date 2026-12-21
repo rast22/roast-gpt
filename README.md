@@ -64,12 +64,12 @@ Set these variables in Railway or your local `.env` to switch the roast and edit
 ```dotenv
 ROAST_PROVIDER=anthropic
 ANTHROPIC_API_KEY=your-anthropic-api-key
-ROAST_MODEL=claude-sonnet-4-6
+ROAST_MODEL=claude-haiku-5-5
 ```
 
-Remove or replace any existing `ROAST_MODEL=gpt-5.4` value when switching. You can choose another Anthropic model available to your API account by changing `ROAST_MODEL`. If omitted, the Claude default is `claude-sonnet-4-6`. An Anthropic API key and API billing are required. The bot calls the [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) directly. A Claude chat subscription is not an API key. Model access and pricing depend on your Anthropic account.
+Remove or replace any existing `ROAST_MODEL=gpt-5.4` value when switching. You can choose another Anthropic model available to your API account by changing `ROAST_MODEL`. If omitted, the Claude default is `claude-haiku-5-5`. An Anthropic API key and API billing are required. The bot calls the [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) directly. A Claude chat subscription is not an API key. Model access and pricing depend on your Anthropic account.
 
-When `MENTION_ONLY=false`, scoring also uses Anthropic. It defaults to `claude-haiku-4-5` and can be changed with `CHECK_MODEL`. `ROAST_REASONING_EFFORT` is an OpenAI setting and is ignored for Claude. Remove any existing OpenAI `CHECK_MODEL` value when switching. OpenAI keys are not required when using Anthropic. To switch back, set `ROAST_PROVIDER=openai`, set `ROAST_MODEL` to an OpenAI model, and provide `OPENAI_TOKEN` or `OPENAI_API_KEY`.
+When `MENTION_ONLY=false`, scoring also uses Anthropic. It defaults to `claude-haiku-5-5` and can be changed with `CHECK_MODEL`. For Haiku 5.5 the bot explicitly disables thinking on roast, editing and scoring requests to reduce latency and token consumption. This can affect joke quality. Other Claude models retain their API defaults. See [Anthropic's thinking documentation](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off). `ROAST_REASONING_EFFORT` is an OpenAI setting and is ignored for Claude. Remove any existing OpenAI `CHECK_MODEL` value when switching. OpenAI keys are not required when using Anthropic. To switch back, set `ROAST_PROVIDER=openai`, set `ROAST_MODEL` to an OpenAI model, and provide `OPENAI_TOKEN` or `OPENAI_API_KEY`.
 
 Use the committed `Pipfile.lock` for installation. The bot uses the OpenAI 0.27.8 API and python-telegram-bot 20.4 locked there; regenerating the lockfile or installing the latest OpenAI SDK requires a separate SDK migration.
 
