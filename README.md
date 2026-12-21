@@ -1,6 +1,6 @@
 # RoastGPT
 
-RoastGPT is a Telegram bot for short, harsh group-chat roasts in Russian or the language of your request. It uses `gpt-5.4`, writes a draft, then edits it for a sharper punchline and more natural wording. The prompts focus on specific chat details, contradictions, callbacks and uncensored profanity.
+RoastGPT is a Telegram bot for short, harsh group-chat roasts in Russian or the language of your request. It supports OpenAI and Anthropic Claude, writes a draft, then edits it for a sharper punchline and more natural wording. The prompts focus on specific chat details, contradictions, callbacks and uncensored profanity.
 
 By default it replies only when someone mentions its Telegram username or replies to one of its messages. Ask `@your_bot что думаешь о @max?` to roast Max using his messages in the available history.
 
@@ -57,6 +57,20 @@ pipenv run python main.py
 
 `pipenv run` loads `.env`. For local use, set `CHAT_HISTORY_PATH=./data/chat_history.json` so the bot can create its history directory. Direct `python main.py` expects variables already exported by your environment.
 
+## Use Claude
+
+Set these variables in Railway or your local `.env` to switch the roast and editing pass to Claude:
+
+```dotenv
+ROAST_PROVIDER=anthropic
+ANTHROPIC_API_KEY=your-anthropic-api-key
+ROAST_MODEL=claude-sonnet-4-6
+```
+
+Remove or replace any existing `ROAST_MODEL=gpt-5.4` value when switching. You can choose another Anthropic model available to your API account by changing `ROAST_MODEL`. If omitted, the Claude default is `claude-sonnet-4-6`. An Anthropic API key and API billing are required. The bot calls the [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) directly. A Claude chat subscription is not an API key. Model access and pricing depend on your Anthropic account.
+
+When `MENTION_ONLY=false`, scoring also uses Anthropic. It defaults to `claude-haiku-4-5` and can be changed with `CHECK_MODEL`. `ROAST_REASONING_EFFORT` is an OpenAI setting and is ignored for Claude. Remove any existing OpenAI `CHECK_MODEL` value when switching. OpenAI keys are not required when using Anthropic. To switch back, set `ROAST_PROVIDER=openai`, set `ROAST_MODEL` to an OpenAI model, and provide `OPENAI_TOKEN` or `OPENAI_API_KEY`.
+
 Use the committed `Pipfile.lock` for installation. The bot uses the OpenAI 0.27.8 API and python-telegram-bot 20.4 locked there; regenerating the lockfile or installing the latest OpenAI SDK requires a separate SDK migration.
 
 ## Railway
@@ -85,7 +99,7 @@ The new model, editor, history limits and mention-only behavior apply by default
 
 - With `MENTION_ONLY=true`, only direct replies and mentions of this bot's actual username trigger an API request. Whitelisting does not make it speak spontaneously.
 - Ordinary incoming messages still build context. Receiving a message and replying to it are separate decisions.
-- With `MENTION_ONLY=false`, the original automatic behavior is available: whitelist/fuzzy eligibility followed by an 8-10 roast score, plus the legacy `wordle bot` trigger. The inexpensive `gpt-4o-mini` scores messages; `ROAST_MODEL` writes the jokes. Frequency settings remain in `config.py`.
+- With `MENTION_ONLY=false`, the original automatic behavior is available: whitelist/fuzzy eligibility followed by an 8-10 roast score, plus the legacy `wordle bot` trigger. `CHECK_MODEL` selects the scoring model and `ROAST_MODEL` writes the jokes. Frequency settings remain in `config.py`.
 - Blacklisted usernames are excluded from every trigger. Bot messages are ignored.
 - The prompt requests a 9/10 roast tone: a direct vulgar insult tied to the person's behavior, a concrete callback and a harsh ending in 1-3 sentences. The model is instructed to respect genuine distress and requests to stop.
 - Requests about another user name that user explicitly. The prompt asks for example messages if the target has no material in context.

@@ -6,6 +6,8 @@ DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 CHAT_HISTORY_LENGTH = 500
 CONTEXT_MAX_BYTES = 60_000
 ROAST_MODEL = "gpt-5.4"
+CLAUDE_MODEL = "claude-sonnet-4-6"
+CLAUDE_CHECK_MODEL = "claude-haiku-4-5"
 ROAST_REASONING_EFFORT = "low"
 CHECK_MODEL = "gpt-4o-mini"
 

@@ -4,6 +4,7 @@ import random
 import re
 
 import openai
+import requests
 from telegram import constants, Update, Message
 from telegram.ext import filters, MessageHandler, ApplicationBuilder, ContextTypes, Defaults
 
@@ -86,6 +87,49 @@ async def openai_request(system: str, prompt: str, temperature: float = 1, max_t
     return None
 
 
+async def anthropic_request(system, prompt, *, api_key, model, max_tokens=1024):
+    """Call the Anthropic Messages API without blocking Telegram's event loop."""
+    for attempt in range(config.MAX_RETRIES):
+        try:
+            response = await asyncio.to_thread(
+                requests.post,
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                json={"model": model, "max_tokens": max_tokens, "system": system,
+                      "messages": [{"role": "user", "content": prompt}]},
+                timeout=(10, 90),
+            )
+            if response.status_code == 429 or response.status_code >= 500:
+                print(f"ANTHROPIC HTTP {response.status_code}: attempt {attempt + 1}/{config.MAX_RETRIES}")
+            elif not response.ok:
+                print(f"ANTHROPIC HTTP {response.status_code}: check the API key, model access, and account quota.")
+                return None
+            else:
+                data = response.json()
+                if data.get("stop_reason") != "end_turn":
+                    print(f"ANTHROPIC incomplete or refused response ({data.get('stop_reason')}), skipping.")
+                    return None
+                blocks = data.get("content", [])
+                if not isinstance(blocks, list):
+                    raise ValueError("Invalid content")
+                return "".join(block.get("text", "") for block in blocks if isinstance(block, dict) and block.get("type") == "text").strip() or None
+        except requests.RequestException as exc:
+            print(f"ANTHROPIC {type(exc).__name__}: attempt {attempt + 1}/{config.MAX_RETRIES}")
+        except (ValueError, TypeError, AttributeError):
+            print("ANTHROPIC invalid response, skipping.")
+            return None
+        if attempt + 1 < config.MAX_RETRIES:
+            await asyncio.sleep(config.RETRY_DELAY)
+    return None
+
+
+async def model_request(settings, system, prompt, *, model, max_tokens=None, temperature=1):
+    if settings.roast_provider == "anthropic":
+        return await anthropic_request(system, prompt, api_key=settings.anthropic_api_key, model=model, max_tokens=max_tokens or 1024)
+    return await openai_request(system, prompt, model=model, max_tokens=max_tokens,
+                                temperature=temperature, reasoning_effort=settings.roast_reasoning_effort)
+
+
 def clean_response(response, bot_name):
     response = response.strip()
     if len(response) >= 2 and response[0] == response[-1] and response[0] in "\"'":
@@ -94,18 +138,18 @@ def clean_response(response, bot_name):
 
 
 async def generate_roast(prompt, settings, bot_name):
-    response = await openai_request(config.SYSTEM_ROLE_MAIN, prompt, model=settings.roast_model, reasoning_effort=settings.roast_reasoning_effort)
+    response = await model_request(settings, config.SYSTEM_ROLE_MAIN, prompt, model=settings.roast_model)
     if not response:
         return None
     draft = clean_response(response, bot_name)
     if not draft:
         return None
     if settings.humanize_roasts:
-        edited = await openai_request(
+        edited = await model_request(
+            settings,
             config.SYSTEM_ROLE_HUMANIZER,
             config.generate_humanizer_prompt(prompt, draft),
             model=settings.roast_model,
-            reasoning_effort=settings.roast_reasoning_effort,
         )
         if edited:
             return clean_response(edited, bot_name) or draft
@@ -143,7 +187,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         if not eligible:
             return
-        sentiment = await openai_request(config.SYSTEM_ROLE_CHECK, config.generate_check_prompt(text), temperature=0.2, max_tokens=3, model=config.CHECK_MODEL)
+        sentiment = await model_request(settings, config.SYSTEM_ROLE_CHECK, config.generate_check_prompt(text), temperature=0.2, max_tokens=32 if settings.roast_provider == "anthropic" else 3, model=settings.check_model)
         # Reject malformed scores instead of turning e.g. '7/10' into 710.
         if not sentiment or not re.fullmatch(r"(?:10|[0-9])", sentiment.strip()):
             print("NO VALID ROAST SCORE, SKIPPING...")

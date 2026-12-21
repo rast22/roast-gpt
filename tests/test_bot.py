@@ -324,6 +324,15 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.send_message.call_args.kwargs["text"], "Панч без воды.")
         self.assertEqual(self.context.bot_data["chat_history"]["-100123"][-1]["text"], "Панч без воды.")
 
+    async def test_claude_scoring_and_both_roast_passes_reach_telegram(self):
+        self.context.bot_data["settings"] = make_settings(self.path, OPENAI_TOKEN="", ROAST_PROVIDER="anthropic", ANTHROPIC_API_KEY="test-key", MENTION_ONLY="false")
+        with patch.object(main, "anthropic_request", new=AsyncMock(side_effect=["9", "draft", "final"])) as request, patch.object(main, "openai_request", new=AsyncMock()) as openai_request:
+            await main.handle_message(self.update(), self.context)
+        self.assertEqual(request.await_count, 3)
+        self.assertEqual([call.kwargs["model"] for call in request.call_args_list], [config.CLAUDE_CHECK_MODEL, config.CLAUDE_MODEL, config.CLAUDE_MODEL])
+        self.assertEqual(self.bot.send_message.call_args.kwargs["text"], "final")
+        openai_request.assert_not_awaited()
+
     async def test_failed_or_empty_editor_falls_back_to_draft(self):
         self.context.bot_data["settings"] = replace(self.settings, humanize_roasts=True)
         for edited in (None, "", "New Bot Name: "):

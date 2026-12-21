@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import config
@@ -85,7 +85,7 @@ def parse_int(value, name, minimum, maximum):
 @dataclass(frozen=True)
 class Settings:
     telegram_token: str
-    openai_token: str
+    openai_token: str = field(repr=False)
     whitelist_usernames: frozenset[str]
     blacklist_usernames: frozenset[str]
     target_chat_ids: tuple[int, ...]
@@ -97,16 +97,31 @@ class Settings:
     mention_only: bool = True
     chat_history_length: int = config.CHAT_HISTORY_LENGTH
     context_max_bytes: int = config.CONTEXT_MAX_BYTES
+    roast_provider: str = "openai"
+    anthropic_api_key: str = field(default="", repr=False)
+    check_model: str = config.CHECK_MODEL
 
     @classmethod
     def from_env(cls, environ=None):
         env = os.environ if environ is None else environ
         telegram_token = env.get("TELEGRAM_TOKEN", "").strip()
         openai_token = (env.get("OPENAI_TOKEN") or env.get("OPENAI_API_KEY") or "").strip()
+        provider = env.get("ROAST_PROVIDER", "openai").strip().lower()
+        if provider not in ("openai", "anthropic"):
+            raise ValueError("ROAST_PROVIDER must be openai or anthropic.")
+        anthropic_api_key = env.get("ANTHROPIC_API_KEY", "").strip()
         if not telegram_token:
             raise ValueError("TELEGRAM_TOKEN is required.")
-        if not openai_token:
+        if provider == "openai" and not openai_token:
             raise ValueError("OPENAI_TOKEN (or OPENAI_API_KEY) is required.")
+        if provider == "anthropic" and not anthropic_api_key:
+            raise ValueError("ANTHROPIC_API_KEY is required when ROAST_PROVIDER=anthropic.")
+        roast_model = env.get("ROAST_MODEL", "").strip() or (config.CLAUDE_MODEL if provider == "anthropic" else config.ROAST_MODEL)
+        check_model = env.get("CHECK_MODEL", "").strip() or (config.CLAUDE_CHECK_MODEL if provider == "anthropic" else config.CHECK_MODEL)
+        if provider == "anthropic" and (roast_model.startswith("gpt-") or check_model.startswith("gpt-")):
+            raise ValueError("ROAST_PROVIDER=anthropic requires Claude models; update ROAST_MODEL and CHECK_MODEL.")
+        if provider == "openai" and (roast_model.startswith("claude-") or check_model.startswith("claude-")):
+            raise ValueError("Claude models require ROAST_PROVIDER=anthropic and ANTHROPIC_API_KEY.")
         reasoning_effort = env.get("ROAST_REASONING_EFFORT", config.ROAST_REASONING_EFFORT).strip().lower()
         if reasoning_effort not in ("none", "low", "medium"):
             raise ValueError("ROAST_REASONING_EFFORT must be none, low or medium.")
@@ -118,10 +133,13 @@ class Settings:
             target_chat_ids=parse_chat_ids(env.get("TARGET_CHAT_ID")),
             clear_chat_history=parse_bool(env.get("CLEAR_CHAT_HISTORY")),
             history_path=Path(env.get("CHAT_HISTORY_PATH") or "/data/chat_history.json"),
-            roast_model=env.get("ROAST_MODEL", "").strip() or config.ROAST_MODEL,
+            roast_model=roast_model,
             roast_reasoning_effort=reasoning_effort,
             humanize_roasts=parse_bool(env.get("HUMANIZE_ROASTS", "true"), "HUMANIZE_ROASTS"),
             mention_only=parse_bool(env.get("MENTION_ONLY", "true"), "MENTION_ONLY"),
             chat_history_length=parse_int(env.get("CHAT_HISTORY_LENGTH", config.CHAT_HISTORY_LENGTH), "CHAT_HISTORY_LENGTH", 1, 5000),
             context_max_bytes=parse_int(env.get("CONTEXT_MAX_BYTES", config.CONTEXT_MAX_BYTES), "CONTEXT_MAX_BYTES", 4096, 200000),
+            roast_provider=provider,
+            anthropic_api_key=anthropic_api_key,
+            check_model=check_model,
         )
